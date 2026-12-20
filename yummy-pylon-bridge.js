@@ -70,12 +70,34 @@
           var patched = {};
           for (var key in request) if (Object.prototype.hasOwnProperty.call(request, key)) patched[key] = request[key];
           patched.parameters = {id: APP, params: {play: normalized(url)}};
+          // Experimental: keep play as fallback and pass through the native list.
+          try {
+            var paths = [], valid = Array.isArray(payload);
+            for (var n = 0; valid && n < payload.length; n++) {
+              var path = payload[n] && payload[n].fullPath;
+              if (!isStream(path) || !contains(allowed, path)) valid = false;
+              else if (!contains(paths, path)) paths.push(normalized(path));
+            }
+            var pass = valid && paths.length > 1;
+            if (pass) patched.parameters.params.payload = payload;
+            var summary = 'Yummy ' + allowed.length + ' / webOS ' + payload.length +
+              ' / Pylon ' + (pass ? 'play + payload' : 'play');
+            log(summary);
+            function report() {
+              if (document.hidden) return;
+              document.removeEventListener('visibilitychange', report);
+              notify(summary);
+            }
+            document.addEventListener('visibilitychange', report);
+            setTimeout(function () { if (!document.hidden) notify(summary); }, 200);
+            setTimeout(function () { document.removeEventListener('visibilitychange', report); }, 3600000);
+          } catch (e) { log('Queue inspection unavailable'); }
           var originalSuccess = request.onSuccess;
           patched.onSuccess = function () {
             cleanup();
             if (typeof originalSuccess === 'function') originalSuccess.apply(this, arguments);
           };
-          log('Redirecting one YummyAnime stream to Pylon');
+          log('Redirecting YummyAnime to Pylon');
           // Keep the original callback chain: YummyAnime can detect launch failures.
           try {
             return originalRequest.call(svc, uri, patched);
@@ -115,7 +137,7 @@
       window.LampaYani.WebOsPlayer.prepare = patchedPrepare;
     }
     log('Ready; select the webOS player in YummyAnime');
-    notify('Yummy -> Pylon: адаптер готов');
+    notify('Yummy -> Pylon: тест очереди готов');
     return true;
   }
   if (!install()) {
